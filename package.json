@@ -1,0 +1,21 @@
+{
+  "name": "ptz-sim",
+  "version": "0.1.0",
+  "description": "Virtual PTZ camera simulator for testing Galleon click-to-aim against Vergil SimulatorPtzBackend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "build": "tsc",
+    "test:smoke": "bash test/smoke.sh"
+  },
+  "dependencies": {
+    "fastify": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

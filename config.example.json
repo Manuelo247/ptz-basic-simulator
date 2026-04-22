@@ -1,0 +1,10 @@
+{
+  "http_port": 9999,
+  "synthetic_offset": { "yaw": 17, "pitch": -3, "roll": 2 },
+  "ptz_speeds": { "pan_dps": 90, "tilt_dps": 60, "zoom_ps": 2 },
+  "ptz_limits": {
+    "pan": [0, 360],
+    "tilt": [-15, 90],
+    "zoom": [1, 40]
+  }
+}
