@@ -41,6 +41,22 @@ export interface PtzConfiguration {
   name: string;
 }
 
+export interface VideoConfig {
+  /** Enable ffmpeg publishing. When false, ptz-sim runs headless. */
+  enabled: boolean;
+  /** RTSP/HLS URL of the equirect panoramic source. */
+  pano_source: string;
+  /** RTSP base where the dewarped PTZ view is published, one path per profile_token. */
+  ptz_publish_base: string;
+  /** Output dimensions of the virtual PTZ view. */
+  width: number;
+  height: number;
+  /** Horizontal FOV at zoom=1x. FOV at zoom N = base_hfov_deg / N. */
+  base_hfov_deg: number;
+  /** Override ffmpeg binary (default: ffmpeg from PATH). */
+  ffmpeg_path?: string;
+}
+
 export interface Config {
   http_port: number;
   synthetic_offset: { yaw: number; pitch: number; roll: number };
@@ -50,4 +66,5 @@ export interface Config {
     tilt: [number, number];
     zoom: [number, number];
   };
+  video?: VideoConfig;
 }

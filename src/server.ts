@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import { readFileSync } from "node:fs";
 import { argv } from "node:process";
 import { PtzState } from "./state.js";
+import { VideoPublisher } from "./video.js";
 import type { Config, PtzNode, PtzConfiguration } from "./types.js";
 
 const configPath = argv.find((a) => a.startsWith("--config="))?.slice(9)
@@ -9,21 +10,41 @@ const configPath = argv.find((a) => a.startsWith("--config="))?.slice(9)
 const config = JSON.parse(readFileSync(configPath, "utf-8")) as Config;
 
 const states = new Map<string, PtzState>();
+const publishers = new Map<string, VideoPublisher>();
+
 function getOrCreate(profile_token: string): PtzState {
   let s = states.get(profile_token);
   if (!s) {
     s = new PtzState(profile_token, config);
     states.set(profile_token, s);
+    if (config.video?.enabled) {
+      const pub = new VideoPublisher(profile_token, config.video,
+        (msg) => app.log.info(`[video/${profile_token}] ${msg}`));
+      publishers.set(profile_token, pub);
+      // Seed with initial state so ffmpeg starts immediately.
+      const pos = s.getStatus().position;
+      pub.update(pos.pan_tilt.x, pos.pan_tilt.y, pos.zoom);
+    }
   }
   return s;
 }
 
-// Interpolation tick — 50ms.
+// Interpolation tick — 50ms for smooth state, 300ms for video sync.
 const TICK_MS = 50;
 setInterval(() => {
   const dt = TICK_MS / 1000;
   for (const s of states.values()) s.tick(dt);
 }, TICK_MS);
+
+const VIDEO_SYNC_MS = 300;
+setInterval(() => {
+  for (const [token, s] of states) {
+    const pub = publishers.get(token);
+    if (!pub) continue;
+    const pos = s.getStatus().position;
+    pub.update(pos.pan_tilt.x, pos.pan_tilt.y, pos.zoom);
+  }
+}, VIDEO_SYNC_MS);
 
 const app = Fastify({ logger: { level: "info" } });
 
@@ -140,7 +161,17 @@ app.get("/health", async () => ({
   status: "ok",
   profiles: Array.from(states.keys()),
   config_limits: config.ptz_limits,
+  video_enabled: !!config.video?.enabled,
 }));
+
+const shutdown = async () => {
+  app.log.info("shutting down");
+  for (const pub of publishers.values()) pub.stop();
+  await app.close();
+  process.exit(0);
+};
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
 
 app.listen({ port: config.http_port, host: "0.0.0.0" })
   .then(() => app.log.info(`ptz-sim listening on :${config.http_port}`))
