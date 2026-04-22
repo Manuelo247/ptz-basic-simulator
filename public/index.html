@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ptz-sim viewer</title>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --panel: #111;
+    --border: rgba(255,255,255,0.08);
+    --text: #e5e5e5;
+    --muted: #888;
+    --accent: #4caf50;
+    --accent-dim: rgba(76,175,80,0.15);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: ui-sans-serif, system-ui, sans-serif; }
+  .wrap { display: grid; grid-template-columns: 1fr 340px; gap: 12px; padding: 12px; height: 100vh; }
+  .video { background: #000; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; position: relative; }
+  .video iframe { border: 0; width: 100%; height: 100%; }
+  .video .label { position: absolute; top: 10px; left: 12px; font-size: 11px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.7); font-family: ui-monospace, monospace; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin: 0 0 6px 0; font-weight: 600; }
+  .status { font-family: ui-monospace, monospace; font-size: 12px; color: var(--text); }
+  .status .k { color: var(--muted); margin-right: 4px; }
+  .status .v { font-variant-numeric: tabular-nums; }
+  .pad { display: grid; grid-template-columns: repeat(3, 60px); grid-template-rows: repeat(3, 60px); gap: 6px; justify-content: center; margin: 4px auto; }
+  button.dir, button.zoom {
+    background: #1a1a1a; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; cursor: pointer; font-size: 14px; user-select: none;
+    transition: background 0.1s, border-color 0.1s;
+  }
+  button.dir:hover, button.zoom:hover { border-color: rgba(255,255,255,0.2); }
+  button.dir:active, button.zoom:active, button.dir.down, button.zoom.down { background: var(--accent-dim); border-color: var(--accent); }
+  button.dir.empty { visibility: hidden; }
+  .zoom-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  button.zoom { height: 38px; }
+  .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  button.quick {
+    background: transparent; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 0; font-size: 11px; cursor: pointer;
+    font-family: ui-monospace, monospace;
+  }
+  button.quick:hover { border-color: rgba(255,255,255,0.2); background: #1a1a1a; }
+  .abs-form { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 8px; align-items: center; }
+  .abs-form input {
+    background: #0a0a0a; border: 1px solid var(--border); border-radius: 4px;
+    color: var(--text); padding: 5px 8px; font-family: ui-monospace, monospace; font-size: 12px;
+    width: 100%;
+  }
+  .abs-form label { font-size: 11px; color: var(--muted); }
+  .abs-form .go {
+    grid-column: 1 / -1; margin-top: 6px; padding: 7px; border-radius: 4px;
+    border: 1px solid var(--accent); background: var(--accent-dim); color: var(--text);
+    cursor: pointer; font-size: 12px;
+  }
+  .abs-form .go:hover { background: var(--accent); }
+  .log {
+    background: #050505; border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px; font-family: ui-monospace, monospace; font-size: 10.5px;
+    color: var(--muted); max-height: 120px; overflow-y: auto; white-space: pre-wrap;
+  }
+  .log .ok { color: var(--accent); }
+  .log .err { color: #ff6b6b; }
+  @media (max-width: 900px) {
+    .wrap { grid-template-columns: 1fr; grid-template-rows: 50vh 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="video">
+    <iframe src="http://localhost:8889/test360-ptz/cam1/" allow="autoplay"></iframe>
+    <span class="label">test360-ptz/cam1</span>
+  </div>
+  <div class="panel">
+    <div>
+      <h2>Status</h2>
+      <div class="status">
+        <div><span class="k">pan</span><span class="v" id="v-pan">&mdash;</span>&deg;</div>
+        <div><span class="k">tilt</span><span class="v" id="v-tilt">&mdash;</span>&deg;</div>
+        <div><span class="k">zoom</span><span class="v" id="v-zoom">&mdash;</span>x</div>
+        <div><span class="k">state</span><span class="v" id="v-state">&mdash;</span></div>
+      </div>
+    </div>
+
+    <div>
+      <h2>Continuous control</h2>
+      <div class="pad">
+        <button class="dir empty"></button>
+        <button class="dir" data-dir="up">&uarr;</button>
+        <button class="dir empty"></button>
+        <button class="dir" data-dir="left">&larr;</button>
+        <button class="dir" data-dir="stop">&#9632;</button>
+        <button class="dir" data-dir="right">&rarr;</button>
+        <button class="dir empty"></button>
+        <button class="dir" data-dir="down">&darr;</button>
+        <button class="dir empty"></button>
+      </div>
+      <div class="zoom-row">
+        <button class="zoom" data-dir="zoom-out">zoom &minus;</button>
+        <button class="zoom" data-dir="zoom-in">zoom +</button>
+      </div>
+    </div>
+
+    <div>
+      <h2>Absolute move</h2>
+      <div class="abs-form">
+        <label>pan</label><input type="number" id="i-pan" value="0" min="0" max="360" step="1" /><span></span>
+        <label>tilt</label><input type="number" id="i-tilt" value="0" min="-90" max="90" step="1" /><span></span>
+        <label>zoom</label><input type="number" id="i-zoom" value="1" min="1" max="40" step="0.5" /><span></span>
+        <button class="go" id="btn-go">Go</button>
+      </div>
+    </div>
+
+    <div>
+      <h2>Quick aim</h2>
+      <div class="quick">
+        <button class="quick" data-pan="0">N 0&deg;</button>
+        <button class="quick" data-pan="90">E 90&deg;</button>
+        <button class="quick" data-pan="180">S 180&deg;</button>
+        <button class="quick" data-pan="270">W 270&deg;</button>
+      </div>
+    </div>
+
+    <div>
+      <h2>Log</h2>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const PROFILE = "cam1";
+const SPEED = 0.6;
+
+const logEl = document.getElementById("log");
+function log(msg, cls) {
+  const line = document.createElement("div");
+  line.className = cls || "";
+  line.textContent = new Date().toLocaleTimeString() + "  " + msg;
+  logEl.prepend(line);
+  while (logEl.childNodes.length > 40) logEl.removeChild(logEl.lastChild);
+}
+
+async function call(method, path, body) {
+  const opts = { method, headers: {} };
+  if (body !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opts);
+  if (!r.ok) { log(method + " " + path + " -> " + r.status, "err"); throw new Error(r.status); }
+  if (r.status === 204) return null;
+  return await r.json();
+}
+
+async function pollStatus() {
+  try {
+    const s = await call("GET", "/ptz/status?profile_token=" + PROFILE);
+    document.getElementById("v-pan").textContent = s.position.pan_tilt.x.toFixed(1);
+    document.getElementById("v-tilt").textContent = s.position.pan_tilt.y.toFixed(1);
+    document.getElementById("v-zoom").textContent = s.position.zoom.toFixed(2);
+    document.getElementById("v-state").textContent = s.move_status;
+  } catch {}
+}
+setInterval(pollStatus, 250);
+pollStatus();
+
+const DIR_MAP = {
+  up:         { pan_vel: 0,      tilt_vel: SPEED,  zoom_vel: 0 },
+  down:       { pan_vel: 0,      tilt_vel: -SPEED, zoom_vel: 0 },
+  left:       { pan_vel: -SPEED, tilt_vel: 0,      zoom_vel: 0 },
+  right:      { pan_vel: SPEED,  tilt_vel: 0,      zoom_vel: 0 },
+  "zoom-in":  { pan_vel: 0,      tilt_vel: 0,      zoom_vel: SPEED },
+  "zoom-out": { pan_vel: 0,      tilt_vel: 0,      zoom_vel: -SPEED },
+};
+
+async function startMove(dir) {
+  const v = DIR_MAP[dir];
+  await call("PUT", "/ptz/continuous", { profile_token: PROFILE, ...v });
+  log(dir, "ok");
+}
+async function stopMove() {
+  await call("POST", "/ptz/stop", { profile_token: PROFILE, pan_tilt: true, zoom: true });
+}
+
+let heartbeatTimer = null;
+function startHeartbeat(dir) {
+  startMove(dir);
+  clearInterval(heartbeatTimer);
+  heartbeatTimer = setInterval(() => startMove(dir).catch(() => {}), 300);
+}
+function stopHeartbeat() {
+  clearInterval(heartbeatTimer); heartbeatTimer = null;
+  stopMove();
+}
+
+document.querySelectorAll("button.dir, button.zoom").forEach((btn) => {
+  const dir = btn.dataset.dir;
+  if (!dir) return;
+  if (dir === "stop") {
+    btn.addEventListener("click", () => { stopHeartbeat(); log("stop", "ok"); });
+    return;
+  }
+  const down = (e) => { e.preventDefault(); btn.classList.add("down"); startHeartbeat(dir); };
+  const up   = (e) => { e.preventDefault(); btn.classList.remove("down"); stopHeartbeat(); };
+  btn.addEventListener("pointerdown", down);
+  btn.addEventListener("pointerup", up);
+  btn.addEventListener("pointerleave", up);
+  btn.addEventListener("pointercancel", up);
+});
+
+document.getElementById("btn-go").addEventListener("click", async () => {
+  const pan = parseFloat(document.getElementById("i-pan").value);
+  const tilt = parseFloat(document.getElementById("i-tilt").value);
+  const zoom = parseFloat(document.getElementById("i-zoom").value);
+  await call("PUT", "/ptz/absolute", { profile_token: PROFILE, pan, tilt, zoom });
+  log("abs(" + pan + ", " + tilt + ", " + zoom + ")", "ok");
+});
+
+document.querySelectorAll("button.quick").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const pan = parseFloat(btn.dataset.pan);
+    const zoom = parseFloat(document.getElementById("i-zoom").value);
+    const tilt = parseFloat(document.getElementById("i-tilt").value);
+    await call("PUT", "/ptz/absolute", { profile_token: PROFILE, pan, tilt, zoom });
+    document.getElementById("i-pan").value = pan;
+    log("quick pan=" + pan, "ok");
+  });
+});
+
+log("ready. profile=" + PROFILE, "ok");
+</script>
+</body>
+</html>

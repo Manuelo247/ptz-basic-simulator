@@ -1,5 +1,9 @@
 import Fastify from "fastify";
+import FastifyCors from "@fastify/cors";
+import FastifyStatic from "@fastify/static";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
 import { argv } from "node:process";
 import { PtzState } from "./state.js";
 import { VideoPublisher } from "./video.js";
@@ -21,15 +25,14 @@ function getOrCreate(profile_token: string): PtzState {
       const pub = new VideoPublisher(profile_token, config.video,
         (msg) => app.log.info(`[video/${profile_token}] ${msg}`));
       publishers.set(profile_token, pub);
-      // Seed with initial state so ffmpeg starts immediately.
-      const pos = s.getStatus().position;
-      pub.update(pos.pan_tilt.x, pos.pan_tilt.y, pos.zoom);
+      const initial = s.getStatus();
+      const initialMoving = initial.move_status === 'Moving';
+      pub.update(initial.position.pan_tilt.x, initial.position.pan_tilt.y, initial.position.zoom, initialMoving);
     }
   }
   return s;
 }
 
-// Interpolation tick — 50ms for smooth state, 300ms for video sync.
 const TICK_MS = 50;
 setInterval(() => {
   const dt = TICK_MS / 1000;
@@ -41,12 +44,18 @@ setInterval(() => {
   for (const [token, s] of states) {
     const pub = publishers.get(token);
     if (!pub) continue;
-    const pos = s.getStatus().position;
-    pub.update(pos.pan_tilt.x, pos.pan_tilt.y, pos.zoom);
+    const status = s.getStatus();
+    const moving = status.move_status === 'Moving';
+    pub.update(status.position.pan_tilt.x, status.position.pan_tilt.y, status.position.zoom, moving);
   }
 }, VIDEO_SYNC_MS);
 
 const app = Fastify({ logger: { level: "info" } });
+
+await app.register(FastifyCors, { origin: true });
+
+const publicDir = resolve(dirname(fileURLToPath(import.meta.url)), "..", "public");
+await app.register(FastifyStatic, { root: publicDir, prefix: "/" });
 
 app.put<{ Body: { profile_token: string; pan: number; tilt: number; zoom: number } }>(
   "/ptz/absolute",
