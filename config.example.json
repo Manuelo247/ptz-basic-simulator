@@ -1,11 +1,28 @@
 {
   "http_port": 9999,
-  "synthetic_offset": { "yaw": 17, "pitch": -3, "roll": 2 },
-  "ptz_speeds": { "pan_dps": 90, "tilt_dps": 60, "zoom_ps": 2 },
+  "synthetic_offset": {
+    "yaw": 17,
+    "pitch": -3,
+    "roll": 2
+  },
+  "ptz_speeds": {
+    "pan_dps": 90,
+    "tilt_dps": 60,
+    "zoom_ps": 2
+  },
   "ptz_limits": {
-    "pan": [0, 360],
-    "tilt": [-90, 90],
-    "zoom": [1, 40]
+    "pan": [
+      0,
+      360
+    ],
+    "tilt": [
+      -90,
+      90
+    ],
+    "zoom": [
+      1,
+      40
+    ]
   },
   "video": {
     "enabled": true,
@@ -13,6 +30,7 @@
     "ptz_publish_base": "rtsp://localhost:8554/test360-ptz",
     "width": 1280,
     "height": 720,
-    "base_hfov_deg": 70
+    "base_hfov_deg": 70,
+    "ffmpeg_path": "/tmp/ffmpeg-btbn/bin/ffmpeg"
   }
 }

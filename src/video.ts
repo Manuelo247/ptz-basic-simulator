@@ -70,13 +70,21 @@ export class VideoPublisher {
     this.sendQueue = this.sendQueue.then(async () => {
       if (!this.sock) return;
       try {
-        if (!prev || Math.abs(prev.yaw - next.yaw) > SEND_THRESHOLD_DEG) {
+        const yawChanged = !prev || Math.abs(prev.yaw - next.yaw) > SEND_THRESHOLD_DEG;
+        const pitchChanged = !prev || Math.abs(prev.pitch - next.pitch) > SEND_THRESHOLD_DEG;
+        const hFovChanged = !prev || Math.abs(prev.hFov - next.hFov) > SEND_THRESHOLD_ZOOM;
+        // reset_rot forces ffmpeg 5.1 v360 to recompute the rotation matrix;
+        // without it, subsequent yaw/pitch updates are accepted but ignored.
+        if (yawChanged || pitchChanged) {
+          await this.sendCmd(`v360 reset_rot 1`);
+        }
+        if (yawChanged) {
           await this.sendCmd(`v360 yaw ${next.yaw.toFixed(3)}`);
         }
-        if (!prev || Math.abs(prev.pitch - next.pitch) > SEND_THRESHOLD_DEG) {
+        if (pitchChanged) {
           await this.sendCmd(`v360 pitch ${next.pitch.toFixed(3)}`);
         }
-        if (!prev || Math.abs(prev.hFov - next.hFov) > SEND_THRESHOLD_ZOOM) {
+        if (hFovChanged) {
           await this.sendCmd(`v360 h_fov ${next.hFov.toFixed(3)}`);
         }
       } catch (e) {
