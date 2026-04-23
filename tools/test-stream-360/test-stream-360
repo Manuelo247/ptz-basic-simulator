@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Loop-publish a 360° equirectangular sample clip as the pano source
+# consumed by ptz-sim. RTSP target defaults to the local MediaMTX
+# (`rtsp://localhost:8554/test360`), matching ptz-sim's default
+# `video.pano_source`.
+#
+# Override with env vars, e.g.:
+#   RTSP_URL=rtsp://mymediamtx:8554/pano test-stream-360
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &> /dev/null && pwd)"
+VIDEO="${VIDEO:-$SCRIPT_DIR/video360.mp4}"
+RTSP_URL="${RTSP_URL:-rtsp://localhost:8554/test360}"
+FFMPEG="${FFMPEG:-ffmpeg}"
+
+if [ ! -f "$VIDEO" ]; then
+  echo "Error: Video file not found at $VIDEO" >&2
+  exit 1
+fi
+
+echo "==> Streaming $VIDEO to $RTSP_URL (loop)"
+exec "$FFMPEG" -re -stream_loop -1 -i "$VIDEO" \
+  -c:v libx264 -preset ultrafast -tune zerolatency \
+  -an \
+  -f rtsp "$RTSP_URL"
