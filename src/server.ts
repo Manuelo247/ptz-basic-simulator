@@ -22,8 +22,10 @@ function getOrCreate(profile_token: string): PtzState {
     s = new PtzState(profile_token, config);
     states.set(profile_token, s);
     if (config.video?.enabled) {
+      const portIndex = publishers.size;
       const pub = new VideoPublisher(profile_token, config.video,
-        (msg) => app.log.info(`[video/${profile_token}] ${msg}`));
+        (msg) => app.log.info(`[video/${profile_token}] ${msg}`),
+        portIndex);
       publishers.set(profile_token, pub);
       const initial = s.getStatus();
       const initialMoving = initial.move_status === 'Moving';

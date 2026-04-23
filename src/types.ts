@@ -55,6 +55,8 @@ export interface VideoConfig {
   base_hfov_deg: number;
   /** Override ffmpeg binary (default: ffmpeg from PATH). */
   ffmpeg_path?: string;
+  /** ZMQ base port. Each profile gets zmq_base_port + index. */
+  zmq_base_port?: number;
 }
 
 export interface Config {
