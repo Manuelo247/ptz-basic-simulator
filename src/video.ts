@@ -8,9 +8,9 @@ import { spawn, ChildProcess } from "node:child_process";
 import { Request as ZmqRequest } from "zeromq";
 import type { VideoConfig } from "./types.js";
 
-// Changes smaller than these don't justify a ZMQ command.
 const SEND_THRESHOLD_DEG = 0.5;
 const SEND_THRESHOLD_ZOOM = 0.05;
+const ZMQ_TIMEOUT_MS = 5000;
 
 interface Params {
   yaw: number;
@@ -35,9 +35,7 @@ export class VideoPublisher {
     this.zmqPort = (config.zmq_base_port ?? 5555) + portIndex;
   }
 
-  /** Called on each state sync. Sends ZMQ commands when params differ. */
   update(pan_deg: number, tilt_deg: number, zoom: number, _moving: boolean): void {
-    // v360 requires yaw in [-180, 180]; sim pan is [0, 360].
     const yaw = pan_deg > 180 ? pan_deg - 360 : pan_deg;
     const hFov = this.hFovForZoom(zoom);
     const next: Params = { yaw, pitch: tilt_deg, hFov };
@@ -47,7 +45,6 @@ export class VideoPublisher {
       return;
     }
     if (!this.sock || !this.sentParams) return;
-
     if (!this.diffSignificant(this.sentParams, next)) return;
     this.enqueueUpdate(next);
   }
@@ -67,7 +64,6 @@ export class VideoPublisher {
         || Math.abs(a.hFov - b.hFov) > SEND_THRESHOLD_ZOOM;
   }
 
-  /** Queue a ZMQ REQ/REP update. REQ sockets require strict send-then-recv. */
   private enqueueUpdate(next: Params): void {
     const prev = this.sentParams;
     this.sentParams = next;
@@ -84,18 +80,41 @@ export class VideoPublisher {
           await this.sendCmd(`v360 h_fov ${next.hFov.toFixed(3)}`);
         }
       } catch (e) {
-        this.log(`zmq send failed: ${e}`);
+        this.log(`zmq update aborted: ${e}`);
       }
     });
   }
 
   private async sendCmd(cmd: string): Promise<void> {
     if (!this.sock) return;
-    await this.sock.send(cmd);
-    const [reply] = await this.sock.receive();
-    const text = reply.toString();
-    if (!text.startsWith("0 ")) {
-      this.log(`zmq: ${cmd} → ${text}`);
+    try {
+      await this.sock.send(cmd);
+      const [reply] = await this.sock.receive();
+      const text = reply.toString();
+      if (!text.startsWith("0 ")) {
+        this.log(`zmq: ${cmd} -> ${text}`);
+      }
+    } catch (e) {
+      this.log(`zmq err on ${cmd}: ${e}; reconnecting`);
+      await this.reconnect();
+      throw e;
+    }
+  }
+
+  private async reconnect(): Promise<void> {
+    if (this.sock) {
+      try { this.sock.close(); } catch {}
+      this.sock = null;
+    }
+    try {
+      const sock = new ZmqRequest();
+      sock.receiveTimeout = ZMQ_TIMEOUT_MS;
+      sock.sendTimeout = ZMQ_TIMEOUT_MS;
+      await sock.connect(`tcp://127.0.0.1:${this.zmqPort}`);
+      this.sock = sock;
+      this.log(`zmq reconnected on :${this.zmqPort}`);
+    } catch (e) {
+      this.log(`zmq reconnect failed: ${e}`);
     }
   }
 
@@ -104,8 +123,6 @@ export class VideoPublisher {
     this.starting = true;
 
     const output = `${this.config.ptz_publish_base.replace(/\/$/, "")}/${this.profile_token}`;
-    // Double-escape colons so the filter graph parser yields a single `\:` for
-    // the filter option parser to consume.
     const filter =
       `[0:v]zmq=bind_address=tcp\\\\://127.0.0.1\\\\:${this.zmqPort},` +
       `v360=equirect:flat:yaw=${initial.yaw}:pitch=${initial.pitch}:h_fov=${initial.hFov}:w=${this.config.width}:h=${this.config.height}[out]`;
@@ -148,12 +165,11 @@ export class VideoPublisher {
       }
     });
 
-    // Wait for ffmpeg to bind the ZMQ socket then connect.
-    await this.sleep(1500);
+    await this.sleep(2000);
     try {
       const sock = new ZmqRequest();
-      sock.receiveTimeout = 1000;
-      sock.sendTimeout = 1000;
+      sock.receiveTimeout = ZMQ_TIMEOUT_MS;
+      sock.sendTimeout = ZMQ_TIMEOUT_MS;
       await sock.connect(`tcp://127.0.0.1:${this.zmqPort}`);
       this.sock = sock;
       this.sentParams = initial;
